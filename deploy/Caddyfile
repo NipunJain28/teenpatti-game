@@ -1,0 +1,17 @@
+# Caddy fronts the Go server: automatic HTTPS, compression, WebSocket pass-through.
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:8000 {
+		# The socket stays open for a whole game.
+		flush_interval -1
+	}
+
+	# Metrics stay private on :2121; never expose them here.
+	log {
+		output file /var/log/caddy/teenpatti.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+	}
+}

@@ -1,0 +1,21 @@
+[Unit]
+Description=Teen Patti game server
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=teenpatti
+WorkingDirectory=/opt/teenpatti
+ExecStart=/opt/teenpatti/teenpatti
+Restart=always
+RestartSec=2
+# Rooms flush to Postgres on shutdown; give them time.
+TimeoutStopSec=20
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/teenpatti/data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
