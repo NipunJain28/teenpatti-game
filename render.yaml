@@ -1,0 +1,58 @@
+# Render blueprint: the game server on the free plan. Secrets are entered in the dashboard (sync: false).
+services:
+  - type: web
+    name: teenpatti
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: .
+    healthCheckPath: /.well-known/alive
+    autoDeploy: true
+    envVars:
+      - key: GOFR_TELEMETRY
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      - key: DB_DIALECT
+        value: postgres
+      - key: DB_SSL_MODE
+        value: require
+      - key: DB_PORT
+        value: "5432"
+      - key: DB_HOST
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: ACCESS_CONTROL_ALLOW_ORIGIN
+        sync: false
+      - key: MEDIA_BUCKET
+        sync: false
+      - key: MEDIA_ENDPOINT
+        sync: false
+      - key: MEDIA_REGION
+        sync: false
+      - key: MEDIA_ACCESS_KEY
+        sync: false
+      - key: MEDIA_SECRET_KEY
+        sync: false
+      - key: MEDIA_PUBLIC_URL
+        sync: false
+      - key: TURN_URL
+        sync: false
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_PASSWORD
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false

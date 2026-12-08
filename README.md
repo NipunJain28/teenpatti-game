@@ -23,7 +23,45 @@ When no `MEDIA_BUCKET` is set, media is written to `server/data/media` and serve
 
 Tests: `cd server && go test -race ./...` and `cd web && npx tsc --noEmit -p .`.
 
-## Production layout (free tier)
+## Free deploy with no card (current)
+
+| Piece | Where |
+|---|---|
+| Web app | Cloudflare Pages (see step 3 below) |
+| Server | Render free web service, from `render.yaml` (Docker, Singapore) |
+| Database | Neon free Postgres |
+| Media | Backblaze B2 (S3-compatible, public bucket) |
+| Live-mic relay | Metered Open Relay (fixed credentials) |
+| Backups | `.github/workflows/backup.yml`: a nightly `pg_dump`, kept as a 14-day artifact |
+
+How to set it up:
+
+1. **Neon.** Create a project in Singapore. Copy the host, user, password and database name into Render
+   (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`). Save the full connection string as the repo secret
+   `DATABASE_URL` for backups.
+2. **Backblaze B2.**
+   - Create a public bucket and an application key for it.
+   - Set these on Render:
+     - `MEDIA_BUCKET`
+     - `MEDIA_ENDPOINT=s3.<region>.backblazeb2.com`
+     - `MEDIA_REGION=<region>`
+     - `MEDIA_ACCESS_KEY` (the key ID) and `MEDIA_SECRET_KEY`
+     - `MEDIA_PUBLIC_URL=https://f<nnn>.backblazeb2.com/file/<bucket>`
+3. **Metered.** Set `TURN_URL` to the TURN URLs, comma-separated, plus `TURN_USERNAME` and `TURN_PASSWORD`.
+4. **Render.** New → Blueprint → this repo, then fill in the values marked "sync: false".
+   - Set `ALLOWED_ORIGINS` and `ACCESS_CONTROL_ALLOW_ORIGIN` to the Pages URL.
+   - Check that `https://<service>.onrender.com/.well-known/health` returns UP.
+5. **Pages.** Use the settings in step 3 below, with `VITE_API_URL=https://<service>.onrender.com`.
+
+Limits to know about:
+
+- **Sleep.** A free Render service sleeps after 15 idle minutes, and the next visit wakes it in about a minute.
+  Don't keep it awake with a pinger: the server pings the database every 10 s, which would keep Neon running
+  and use up its free compute hours.
+- **Restarts.** Rooms survive sleep and restarts, because they reload from Postgres on the next join.
+- **Upgrading.** The Oracle VM setup below is the path when you outgrow this. The app code stays the same.
+
+## Production layout on a VM (upgrade path)
 
 | Piece | Where | Notes |
 |---|---|---|

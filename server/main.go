@@ -23,6 +23,11 @@ import (
 )
 
 func main() {
+	// Hosts like Render pick the port and pass it as PORT.
+	if p := os.Getenv("PORT"); p != "" && os.Getenv("HTTP_PORT") == "" {
+		_ = os.Setenv("HTTP_PORT", p)
+	}
+
 	app := gofr.New()
 	app.Migrate(migrations.All())
 
@@ -65,7 +70,7 @@ func main() {
 		return originAllowed(r, allowed)
 	})).Upgrader)
 	behindProxy := app.Config.Get("TRUSTED_PROXY") == "true"
-	app.UseMiddleware(limit.Middleware("/api/auth/", limit.New(20, time.Minute), behindProxy), cacheHeaders, a.Middleware())
+	app.UseMiddleware(limit.Middleware("/api/auth/", limit.New(20, time.Minute), app.Config.Get("CLIENT_IP_HEADER"), behindProxy), cacheHeaders, a.Middleware())
 
 	if d, ok := files.(*media.Disk); ok {
 		app.UseMiddleware(d.Serve("/media/"))

@@ -299,14 +299,14 @@ func ICE(urls, user, pass, secret string) gofr.Handler {
 	return func(ctx *gofr.Context) (any, error) {
 		servers := []map[string]any{{"urls": []string{"stun:stun.l.google.com:19302"}}}
 
+		uid := auth.UserID(ctx)
+		if uid == "" {
+			return nil, errUnauthorized
+		}
+
 		switch {
 		case len(turn) == 0:
 		case secret != "":
-			uid := auth.UserID(ctx)
-			if uid == "" {
-				return nil, errUnauthorized
-			}
-
 			name, cred := TurnCredential(secret, uid, time.Now().Add(turnTTL))
 			servers = append(servers, map[string]any{"urls": turn, "username": name, "credential": cred})
 		default:

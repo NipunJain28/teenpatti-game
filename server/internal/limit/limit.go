@@ -54,8 +54,15 @@ func (l *Limiter) Allow(key string, now time.Time) bool {
 	return w.count <= l.n
 }
 
-// ClientIP is the caller's address; behind our own proxy (Caddy) it is the last X-Forwarded-For hop.
-func ClientIP(r *http.Request, behindProxy bool) string {
+// ClientIP is the caller's address. header names a client-IP header our host's edge sets and
+// overwrites (e.g. CF-Connecting-IP on Render); behind our own proxy (Caddy) it is the last X-Forwarded-For hop.
+func ClientIP(r *http.Request, header string, behindProxy bool) string {
+	if header != "" {
+		if ip := strings.TrimSpace(r.Header.Get(header)); ip != "" {
+			return ip
+		}
+	}
+
 	if behindProxy {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			parts := strings.Split(xff, ",")
@@ -72,10 +79,10 @@ func ClientIP(r *http.Request, behindProxy bool) string {
 }
 
 // Middleware rejects requests under prefix once an IP goes over the limit.
-func Middleware(prefix string, l *Limiter, behindProxy bool) func(http.Handler) http.Handler {
+func Middleware(prefix string, l *Limiter, header string, behindProxy bool) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, prefix) && !l.Allow(ClientIP(r, behindProxy), time.Now()) {
+			if strings.HasPrefix(r.URL.Path, prefix) && !l.Allow(ClientIP(r, header, behindProxy), time.Now()) {
 				w.Header().Set("Content-Type", "application/json")
 				w.Header().Set("Retry-After", "60")
 				w.WriteHeader(http.StatusTooManyRequests)
