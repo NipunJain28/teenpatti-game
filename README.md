@@ -40,13 +40,14 @@ How to set it up:
    (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`). Save the full connection string as the repo secret
    `DATABASE_URL` for backups.
 2. **Backblaze B2.**
-   - Create a public bucket and an application key for it.
+   - Create a private bucket and an application key for it. (Public buckets need a card on new accounts.)
    - Set these on Render:
      - `MEDIA_BUCKET`
      - `MEDIA_ENDPOINT=s3.<region>.backblazeb2.com`
      - `MEDIA_REGION=<region>`
      - `MEDIA_ACCESS_KEY` (the key ID) and `MEDIA_SECRET_KEY`
-     - `MEDIA_PUBLIC_URL=https://f<nnn>.backblazeb2.com/file/<bucket>`
+     - Leave `MEDIA_PUBLIC_URL` empty. The server answers `/media/...` with a redirect to a signed B2 link
+       that lasts 7 days, so files still download straight from B2.
 3. **Metered.** Set `TURN_URL` to the TURN URLs, comma-separated, plus `TURN_USERNAME` and `TURN_PASSWORD`.
 4. **Render.** New → Blueprint → this repo, then fill in the values marked "sync: false".
    - Set `ALLOWED_ORIGINS` and `ACCESS_CONTROL_ALLOW_ORIGIN` to the Pages URL.

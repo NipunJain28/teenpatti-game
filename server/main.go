@@ -72,8 +72,13 @@ func main() {
 	behindProxy := app.Config.Get("TRUSTED_PROXY") == "true"
 	app.UseMiddleware(limit.Middleware("/api/auth/", limit.New(20, time.Minute), app.Config.Get("CLIENT_IP_HEADER"), behindProxy), cacheHeaders, a.Middleware())
 
-	if d, ok := files.(*media.Disk); ok {
-		app.UseMiddleware(d.Serve("/media/"))
+	switch f := files.(type) {
+	case *media.Disk:
+		app.UseMiddleware(f.Serve("/media/"))
+	case *media.S3:
+		if f.Private() {
+			app.UseMiddleware(f.Serve("/media/"))
+		}
 	}
 
 	app.WebSocket("/ws", h.WS)

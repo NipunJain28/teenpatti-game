@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -51,7 +52,7 @@ func TestDiskRejectsEscapingKeys(t *testing.T) {
 	}
 }
 
-func TestBucketNeedsEndpointAndLink(t *testing.T) {
+func TestBucketNeedsEndpoint(t *testing.T) {
 	if _, err := New(Config{Bucket: "b"}); err == nil {
 		t.Fatal("bucket without endpoint was accepted")
 	}
@@ -70,6 +71,41 @@ func TestDiskServesFilesNotFolders(t *testing.T) {
 
 		if rec.Code != want {
 			t.Errorf("%s: got %d, want %d", path, rec.Code, want)
+		}
+	}
+}
+
+func TestPrivateBucketRedirectsToSignedLink(t *testing.T) {
+	s, err := New(Config{Bucket: "tp-media", Endpoint: "s3.eu-central-003.backblazeb2.com", Region: "eu-central-003", AccessKey: "k", SecretKey: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	b := s.(*S3)
+	if !b.Private() || b.Key("/media/voice/r/a.webm") != "voice/r/a.webm" {
+		t.Fatalf("private=%v key=%q", b.Private(), b.Key("/media/voice/r/a.webm"))
+	}
+
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	srv := b.Serve("/media/")(next)
+
+	for path, want := range map[string]int{
+		"/media/voice/r/a.webm": http.StatusFound,
+		"/media/":               http.StatusNotFound,
+		"/media/../x":           http.StatusNotFound,
+		"/api/me":               http.StatusTeapot,
+	} {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+
+		if rec.Code != want {
+			t.Fatalf("%s: got %d, want %d", path, rec.Code, want)
+		}
+
+		loc := rec.Header().Get("Location")
+		if want == http.StatusFound && (!strings.HasPrefix(loc, "https://s3.eu-central-003.backblazeb2.com/tp-media/voice/r/a.webm?") ||
+			!strings.Contains(loc, "X-Amz-Signature=") || rec.Header().Get("Cache-Control") != redirectCache) {
+			t.Fatalf("redirect %q cache %q", loc, rec.Header().Get("Cache-Control"))
 		}
 	}
 }

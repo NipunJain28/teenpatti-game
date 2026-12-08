@@ -7,9 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -29,7 +31,7 @@ const cacheForever = "public, max-age=31536000, immutable"
 // Config picks the backend: S3/R2 when a bucket is set, else a local folder.
 type Config struct {
 	Endpoint, Region, Bucket, AccessKey, SecretKey string
-	PublicURL                                      string // where clients read files, e.g. https://media.example.com
+	PublicURL                                      string // where clients read files; empty with a bucket means a private bucket served via /media
 	Dir                                            string // local folder when no bucket is set
 }
 
@@ -42,8 +44,13 @@ func New(c Config) (Store, error) {
 		return &Disk{dir: c.Dir, base: strings.TrimRight(c.PublicURL, "/")}, os.MkdirAll(c.Dir, 0o755)
 	}
 
-	if c.Endpoint == "" || c.PublicURL == "" {
-		return nil, errors.New("MEDIA_ENDPOINT and MEDIA_PUBLIC_URL are required with MEDIA_BUCKET")
+	if c.Endpoint == "" {
+		return nil, errors.New("MEDIA_ENDPOINT is required with MEDIA_BUCKET")
+	}
+
+	private := c.PublicURL == ""
+	if private {
+		c.PublicURL = "/media"
 	}
 
 	cl, err := minio.New(c.Endpoint, &minio.Options{
@@ -55,14 +62,51 @@ func New(c Config) (Store, error) {
 		return nil, err
 	}
 
-	return &S3{cl: cl, bucket: c.Bucket, base: strings.TrimRight(c.PublicURL, "/")}, nil
+	return &S3{cl: cl, bucket: c.Bucket, base: strings.TrimRight(c.PublicURL, "/"), private: private}, nil
 }
 
 // S3 talks to any S3-compatible bucket; in production that's Cloudflare R2 behind its CDN.
 type S3 struct {
-	cl     *minio.Client
-	bucket string
-	base   string
+	cl      *minio.Client
+	bucket  string
+	base    string
+	private bool
+}
+
+// Private reports whether clients must be sent through Serve rather than to the bucket directly.
+func (s *S3) Private() bool { return s.private }
+
+// A signed link lives 7 days (the S3 maximum); browsers may reuse the redirect to it for 1 day.
+const (
+	signedFor     = 7 * 24 * time.Hour
+	redirectCache = "private, max-age=86400"
+)
+
+// Serve redirects GETs under prefix to a short-lived signed link, so a private bucket still streams files directly.
+func (s *S3) Serve(prefix string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			key, ok := strings.CutPrefix(r.URL.Path, prefix)
+			if !ok || (r.Method != http.MethodGet && r.Method != http.MethodHead) {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			if key == "" || strings.Contains(key, "..") || strings.HasSuffix(key, "/") {
+				http.NotFound(w, r)
+				return
+			}
+
+			u, err := s.cl.PresignedGetObject(r.Context(), s.bucket, key, signedFor, url.Values{})
+			if err != nil {
+				http.Error(w, "media unavailable", http.StatusBadGateway)
+				return
+			}
+
+			w.Header().Set("Cache-Control", redirectCache)
+			http.Redirect(w, r, u.String(), http.StatusFound)
+		})
+	}
 }
 
 func (s *S3) Put(ctx context.Context, key, contentType string, data []byte) (string, error) {
