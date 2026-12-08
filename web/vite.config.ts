@@ -23,7 +23,7 @@ export default defineConfig({
           { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
         ],
       },
-      workbox: { navigateFallbackDenylist: [/^\/api/, /^\/ws/] },
+      workbox: { navigateFallbackDenylist: [/^\/api/, /^\/ws/, /^\/privacy/] },
     }),
   ],
   server: {
