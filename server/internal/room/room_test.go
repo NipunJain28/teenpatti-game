@@ -46,6 +46,7 @@ type slowStore struct {
 	calls  int
 	rooms  map[string]string
 	ledger []LedgerEntry
+	chat   []ChatRow
 }
 
 func (s *slowStore) hit() {
@@ -84,7 +85,14 @@ func (s *slowStore) AddLedger(_ context.Context, e []LedgerEntry) error {
 
 	return nil
 }
-func (s *slowStore) AddChat(context.Context, []ChatRow) error { s.hit(); return nil }
+func (s *slowStore) AddChat(_ context.Context, rows []ChatRow) error {
+	s.hit()
+	s.mu.Lock()
+	s.chat = append(s.chat, rows...)
+	s.mu.Unlock()
+
+	return nil
+}
 
 type player struct {
 	id   string
@@ -406,6 +414,25 @@ func TestCreatorBuyInIsRecordedUnderRoomCode(t *testing.T) {
 
 	if st.ledger[0].Room != r.Code || st.ledger[0].Kind != "buy_in" {
 		t.Fatalf("buy-in row %+v, room %s", st.ledger[0], r.Code)
+	}
+}
+
+func TestOnlyPeoplesMessagesAreArchived(t *testing.T) {
+	st := &slowStore{rooms: map[string]string{}}
+	r, _ := setup(t, st, "ram", "ankit")
+
+	do(t, r, "ankit", In{T: "chat", Text: "hello"})
+	waitFor(t, func() bool { st.mu.Lock(); defer st.mu.Unlock(); return len(st.chat) > 0 })
+
+	st.mu.Lock()
+	defer st.mu.Unlock()
+
+	if len(st.chat) != 1 || st.chat[0].Msg.Kind != "text" {
+		t.Fatalf("archived rows %+v", st.chat)
+	}
+
+	if feed := r.Chat; len(feed) < 2 || feed[0].Kind != "system" {
+		t.Fatalf("join lines should still be in the feed: %+v", feed)
 	}
 }
 

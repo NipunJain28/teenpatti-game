@@ -266,7 +266,8 @@ func (r *Room) pushChat(m ChatMsg) {
 		r.Chat = r.Chat[len(r.Chat)-maxChat:]
 	}
 
-	if r.w != nil {
+	// Game-feed lines live in the room snapshot; only people's messages are archived.
+	if r.w != nil && m.Kind != "system" {
 		r.w.addChat(r.Code, m)
 	}
 
